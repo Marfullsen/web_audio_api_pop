@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Simple Web Audio Click</title>
+    <style>
+        body {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            margin: 0;
+            background: #f4f4f9;
+            font-family: system-ui, sans-serif;
+        }
+        button {
+            padding: 16px 32px;
+            font-size: 1.2rem;
+            font-weight: 600;
+            color: white;
+            background: #0066ff;
+            border: none;
+            border-radius: 12px;
+            cursor: pointer;
+            box-shadow: 0 4px 12px rgba(0, 102, 255, 0.3);
+            transition: transform 0.1s;
+        }
+        button:active {
+            transform: scale(0.95);
+        }
+    </style>
+</head>
+<body>
+
+    <button id="myButton">Click Me!</button>
+
+    <script>
+        // 1. Audio Context Setup & Browser Unlocking
+        let audioCtx = null;
+
+        function getContext() {
+            if (!audioCtx) {
+                audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            }
+            if (audioCtx.state === 'suspended') {
+                audioCtx.resume();
+            }
+            return audioCtx;
+        }
+
+        // Browsers block audio until the first user interaction. 
+        // We listen for the first click/keydown anywhere to "wake up" the audio engine.
+        function unlockAudio() {
+            getContext();
+        }
+        window.addEventListener('pointerdown', unlockAudio, { once: true, capture: true });
+        window.addEventListener('keydown', unlockAudio, { once: true, capture: true });
+
+
+        // 2. Synthesize the Sound (FM "Pop")
+        function playClickSound() {
+            const ctx = getContext();
+            const now = ctx.currentTime;
+
+            // Main Oscillator (The actual sound)
+            const osc = ctx.createOscillator();
+            osc.type = 'sine';
+            osc.frequency.value = 1300; // 1300 Hz pitch
+
+            // FM Modulator (Creates the "pop" texture instead of a flat beep)
+            const fmOsc = ctx.createOscillator();
+            fmOsc.type = 'sine';
+            fmOsc.frequency.value = 650; // Half the frequency of the main osc
+            
+            const fmGain = ctx.createGain();
+            fmGain.gain.value = 100; // Modulation depth
+
+            // Connect FM to Main Oscillator's frequency
+            fmOsc.connect(fmGain);
+            fmGain.connect(osc.frequency);
+
+            // Volume Envelope (Quick fade out)
+            const gainNode = ctx.createGain();
+            gainNode.gain.setValueAtTime(0.2, now); // Start volume
+            gainNode.gain.exponentialRampToValueAtTime(0.001, now + 0.05); // Fade out in 0.05s
+
+            // Connect to speakers
+            osc.connect(gainNode);
+            gainNode.connect(ctx.destination);
+
+            // Play and immediately schedule stop
+            osc.start(now);
+            fmOsc.start(now);
+            osc.stop(now + 0.05);
+            fmOsc.stop(now + 0.05);
+        }
+        document.getElementById('myButton').addEventListener('click', playClickSound);
+    </script>
+</body>
+</html>
